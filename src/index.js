@@ -1146,10 +1146,11 @@ async function handleBuyAmount(ctx, state, amount) {
   const ethUsd = state.ethBalance * ETH_PRICE;
 
   if (usd > balanceUsd) {
+    const totalUsd = solUsd + ethUsd + state.usdcBalance;
     return replyWithCachedPhoto(ctx, "buy", {
       caption:
         "❌ *Insufficient balance.*\n\n" +
-        "💵 Total available: $0.00\n" +
+        `💵 Total available: $${totalUsd.toFixed(2)}\n` +
         "   • SOL: $" + solUsd.toFixed(2) + "\n" +
         "   • ETH: $" + ethUsd.toFixed(2) + "\n" +
         `💵 Required: $${usd.toFixed(2)}\n\n` +
@@ -1201,10 +1202,11 @@ async function handleSellPct(ctx, state, pctStr) {
   if (sellAmount <= 0) {
     const solUsd = state.solBalance * SOL_PRICE;
     const ethUsd = state.ethBalance * ETH_PRICE;
+    const totalUsd = solUsd + ethUsd + state.usdcBalance;
     return replyWithCachedPhoto(ctx, "sell", {
       caption:
         "❌ *Insufficient balance.*\n\n" +
-        "💵 Total available: $0.00\n" +
+        `💵 Total available: $${totalUsd.toFixed(2)}\n` +
         "   • SOL: $" + solUsd.toFixed(2) + "\n" +
         "   • ETH: $" + ethUsd.toFixed(2) + "\n" +
         `💵 Required: $${proceeds.toFixed(2)}\n\n` +
@@ -1287,7 +1289,7 @@ async function handleDashDeposit(ctx, state) {
       `\`${state.address}\`\n` +
       "_(Tap to Copy)_\n\n" +
       "🔵 ETH\n" +
-      MOCK_ETH_ADDRESS + "\n" +
+      `\`${state.ethAddress || MOCK_ETH_ADDRESS}\`\n` +
       "_(Tap to Copy)_",
     parse_mode: "Markdown",
     reply_markup: backKeyboard().reply_markup,
