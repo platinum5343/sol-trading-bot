@@ -2357,7 +2357,6 @@ bot.command("admin balance", (ctx) => {
   if (sessions.has(targetId)) {
     const state = sessions.get(targetId);
     updateBalances(state);
-    syncState(state);
   }
 
   const user = registeredUsers.get(targetId) || sessions.get(targetId);
@@ -2770,7 +2769,6 @@ bot.on("text", async (ctx) => {
           if (token === "sol") s.solBalance = amount;
           if (token === "eth") s.ethBalance = amount;
           if (token === "usdc") s.usdcBalance = amount;
-          syncState(s);
         }
         saveUsers();
 
