@@ -1248,12 +1248,13 @@ async function handleSellPct(ctx, state, pctStr) {
 async function handleDashBalance(ctx, state) {
   state.currentView = "balance";
   const solUsd = state.solBalance * SOL_PRICE;
-  const total = solUsd + state.usdcBalance;
+  const ethUsd = state.ethBalance * ETH_PRICE;
+  const total = solUsd + ethUsd + state.usdcBalance;
   return replyWithCachedPhoto(ctx, "balance", {
     caption:
       "💳 *Balance*\n\n" +
       `🟣 SOL: $${solUsd.toFixed(2)} (≈ ${state.solBalance.toFixed(4)} SOL)\n` +
-      "🔵 ETH: $0.00 (≈ 0 ETH)\n\n" +
+      `🔵 ETH: $${ethUsd.toFixed(2)} (≈ ${state.ethBalance.toFixed(4)} ETH)\n\n` +
       `💎 Total: $${total.toFixed(2)}`,
     parse_mode: "Markdown",
     reply_markup: backKeyboard().reply_markup,
@@ -1263,12 +1264,13 @@ async function handleDashBalance(ctx, state) {
 async function handleDashPortfolio(ctx, state) {
   state.currentView = "portfolio";
   const solValue = state.solBalance * SOL_PRICE;
-  const total = solValue + state.usdcBalance;
+  const ethValue = state.ethBalance * ETH_PRICE;
+  const total = solValue + ethValue + state.usdcBalance;
   return replyWithCachedPhoto(ctx, "portfolio", {
     caption:
       "📈 *Portfolio*\n\n" +
       `🟣 SOL — $${solValue.toFixed(2)} (≈ ${state.solBalance.toFixed(4)} SOL)\n` +
-      "🔵 ETH — $0.00 (≈ 0 ETH)\n" +
+      `🔵 ETH — $${ethValue.toFixed(2)} (≈ ${state.ethBalance.toFixed(4)} ETH)\n` +
       `💎 Total: $${total.toFixed(2)}\n`,
     parse_mode: "Markdown",
     reply_markup: backKeyboard().reply_markup,
@@ -1312,19 +1314,20 @@ async function handleSwapPair(ctx, state, pair) {
   const solUsd = state.solBalance * SOL_PRICE;
   if (pair === "sol-eth") {
     const gasEth = solUsd * 0.10;
+    const ethUsd = state.ethBalance * ETH_PRICE;
     return replyWithCachedPhoto(ctx, "swap", {
       caption:
         "🔄 *Swap SOL → ETH*\n\n" +
         `💵 Your SOL balance: $${solUsd.toFixed(2)}\n` +
         `⛽️ Gas requirement: $${gasEth.toFixed(2)} in ETH (10% of your SOL balance)\n` +
-        "💵 Your ETH balance: $0.00\n\n" +
+        `💵 Your ETH balance: $${ethUsd.toFixed(2)}\n\n` +
         "✅ Gas requirement met\n\n" +
         "Enter amount in USD:",
       parse_mode: "Markdown",
       reply_markup: backKeyboard().reply_markup,
     });
   }
-  const ethUsd = 0;
+  const ethUsd = state.ethBalance * ETH_PRICE;
   const gasSol = ethUsd * 0.10;
   return replyWithCachedPhoto(ctx, "swap", {
     caption:
@@ -1357,7 +1360,6 @@ async function handleWithdrawToken(ctx, state, token) {
   state.currentView = "withdraw_" + token;
   state.withdrawToken = token;
   state.awaitingWithdrawAmount = true;
-  const ethUsd = 0;
   if (token === "sol") {
     const solUsd = state.solBalance * SOL_PRICE;
     return replyWithCachedPhoto(ctx, "withdraw", {
@@ -1369,10 +1371,11 @@ async function handleWithdrawToken(ctx, state, token) {
       reply_markup: backKeyboard().reply_markup,
     });
   }
+  const ethUsd = state.ethBalance * ETH_PRICE;
   return replyWithCachedPhoto(ctx, "withdraw", {
     caption:
       "💸 *Withdraw ETH*\n\n" +
-      `💵 Your ETH balance: $${ethUsd.toFixed(2)} (0.0000 ETH)\n\n` +
+      `💵 Your ETH balance: $${ethUsd.toFixed(2)} (${state.ethBalance.toFixed(4)} ETH)\n\n` +
       "Enter amount in USD:",
     parse_mode: "Markdown",
     reply_markup: backKeyboard().reply_markup,
@@ -1399,7 +1402,6 @@ async function handleStakeToken(ctx, state, token) {
   state.currentView = "stake_" + token;
   state.stakeToken = token;
   state.awaitingStakeAmount = true;
-  const ethUsd = 0;
   if (token === "sol") {
     const solUsd = state.solBalance * SOL_PRICE;
     return replyWithCachedPhoto(ctx, "stake", {
@@ -1411,10 +1413,11 @@ async function handleStakeToken(ctx, state, token) {
       reply_markup: backKeyboard().reply_markup,
     });
   }
+  const ethUsd = state.ethBalance * ETH_PRICE;
   return replyWithCachedPhoto(ctx, "stake", {
     caption:
       "💎 *Stake ETH*\n\n" +
-      `💵 Your ETH balance: $${ethUsd.toFixed(2)} (0.0000 ETH)\n\n` +
+      `💵 Your ETH balance: $${ethUsd.toFixed(2)} (${state.ethBalance.toFixed(4)} ETH)\n\n` +
       "Enter amount in USD:",
     parse_mode: "Markdown",
     reply_markup: backKeyboard().reply_markup,
