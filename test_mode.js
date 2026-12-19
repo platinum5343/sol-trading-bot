@@ -124,6 +124,84 @@ async function run() {
   await delay(1700);
   reset();
 
+  // Generate must not inherit a previous import flow (abandoned at phrase screen)
+  reset();
+  await bot.handleUpdate({ update_id: 200, message: userMessage("/start", 200) });
+  reset();
+  await bot.handleUpdate({ update_id: 201, message: userMessage("✨ Generate Wallet", 200) });
+  assertEq("generate starts on network screen", lastCaption(), NETWORK_TEXT);
+  reset();
+  await bot.handleUpdate({ update_id: 202, message: userMessage("🟣 Solana", 200) });
+  const freshState = getState({ chat: { id: 200 } });
+  assertEq("fresh generate assigns wallet", lastCaption(),
+    "✅ **Solana Wallet Assigned!**\n\n🟣 **Solana**\n`" + freshState.address + "`\n_(Tap to Copy)_\n\nFund this wallet to start trading.");
+
+  reset();
+  await bot.handleUpdate({ update_id: 240, message: userMessage("/start", 204) });
+  reset();
+  await bot.handleUpdate({ update_id: 241, message: userMessage("✨ Generate Wallet", 204) });
+  reset();
+  await bot.handleUpdate({ update_id: 242, message: userMessage("🔵 Ethereum", 204) });
+  const ethState = getState({ chat: { id: 204 } });
+  assertEq("ethereum generate assigns ETH wallet", lastCaption(),
+    "✅ **Ethereum Wallet Assigned!**\n\n🔵 **Ethereum**\n`" + ethState.ethAddress + "`\n_(Tap to Copy)_\n\nFund this wallet to start trading.");
+
+  reset();
+  await bot.handleUpdate({ update_id: 210, message: userMessage("/start", 201) });
+  await bot.handleUpdate({ update_id: 211, message: userMessage("📥 Import Wallet", 201) });
+  assertEq("import start caption", lastCaption(), "📥 *Import Wallet*\n\nSelect the network of the wallet you want to import:");
+  reset();
+  await bot.handleUpdate({ update_id: 212, message: userMessage("🟣 Solana", 201) });
+  assertEq("import wallet list caption", lastCaption(), "Import Wallet\nNetwork: 🟣 Solana\n\nSelect your wallet:");
+  reset();
+  await bot.handleUpdate({ update_id: 213, message: userMessage("👻 Phantom", 201) });
+  assertEq("import phrase prompt", lastCaption(),
+    "Import Phantom\nNetwork: 🟣 Solana\n\nPaste your wallet recovery phrase (12-24 words):\n<i>your phrase is encrypted and never shared</i>");
+
+  // Abandoned import, then Generate directly (no /start): must assign, not import
+  reset();
+  await bot.handleUpdate({ update_id: 214, message: userMessage("✨ Generate Wallet", 201) });
+  reset();
+  await bot.handleUpdate({ update_id: 215, message: userMessage("🟣 Solana", 201) });
+  const leakedState = getState({ chat: { id: 201 } });
+  assertEq("generate after abandoned import assigns wallet", lastCaption(),
+    "✅ **Solana Wallet Assigned!**\n\n🟣 **Solana**\n`" + leakedState.address + "`\n_(Tap to Copy)_\n\nFund this wallet to start trading.");
+
+  // /start after an abandoned import clears the import flow
+  reset();
+  await bot.handleUpdate({ update_id: 220, message: userMessage("/start", 202) });
+  await bot.handleUpdate({ update_id: 221, message: userMessage("📥 Import Wallet", 202) });
+  await bot.handleUpdate({ update_id: 222, message: userMessage("🟣 Solana", 202) });
+  await bot.handleUpdate({ update_id: 223, message: userMessage("👻 Phantom", 202) });
+  reset();
+  await bot.handleUpdate({ update_id: 224, message: userMessage("/start", 202) });
+  assertEq("restart shows welcome", lastCaption(), WELCOME_TEXT);
+  reset();
+  await bot.handleUpdate({ update_id: 225, message: userMessage("✨ Generate Wallet", 202) });
+  reset();
+  await bot.handleUpdate({ update_id: 226, message: userMessage("🟣 Solana", 202) });
+  const restartedState = getState({ chat: { id: 202 } });
+  assertEq("generate after /start assigns wallet", lastCaption(),
+    "✅ **Solana Wallet Assigned!**\n\n🟣 **Solana**\n`" + restartedState.address + "`\n_(Tap to Copy)_\n\nFund this wallet to start trading.");
+
+  // Restart button after an abandoned import clears the import flow
+  reset();
+  await bot.handleUpdate({ update_id: 230, message: userMessage("/start", 203) });
+  await bot.handleUpdate({ update_id: 231, message: userMessage("📥 Import Wallet", 203) });
+  await bot.handleUpdate({ update_id: 232, message: userMessage("🟣 Solana", 203) });
+  await bot.handleUpdate({ update_id: 233, message: userMessage("👻 Phantom", 203) });
+  reset();
+  await bot.handleUpdate({ update_id: 234, message: userMessage("🔁 Restart", 203) });
+  assertEq("restart button shows welcome", lastCaption(), WELCOME_TEXT);
+  reset();
+  await bot.handleUpdate({ update_id: 235, message: userMessage("✨ Generate Wallet", 203) });
+  reset();
+  await bot.handleUpdate({ update_id: 236, message: userMessage("🟣 Solana", 203) });
+  const restartedBtnState = getState({ chat: { id: 203 } });
+  assertEq("generate after restart button assigns wallet", lastCaption(),
+    "✅ **Solana Wallet Assigned!**\n\n🟣 **Solana**\n`" + restartedBtnState.address + "`\n_(Tap to Copy)_\n\nFund this wallet to start trading.");
+
+  reset();
   await bot.handleUpdate({ update_id: 4, message: userMessage("user@example.com") });
   assertEq("email caption", lastCaption(),
     "✅ **Email saved securely**\n\n📧 `user@example.com`\n\n🔐 **Now set your 4-digit PIN for withdrawals.**\n\n" +
@@ -201,41 +279,40 @@ async function run() {
   assertEq("stake keyboard", lastKeyboard(), stakeTokenKeyboard().reply_markup);
 
   reset();
-  await bot.handleUpdate({ update_id: 22, message: userMessage("👥 Copy Trade") });
-  assertEq("copy method", lastMethod(), "sendPhoto");
-  const expectedTraders = MOCK_TRADERS.map((t, i) =>
-    `${i + 1}. ${t.avatar} ${t.name.replace(/@/g, "").replace(/_/g, "\\_")} — ${t.trade.token} ${t.trade.action === "BUY" ? "↑" : "↓"} ${t.timeframe}`
-  ).join("\n");
-  assertEq("copy caption", lastCaption(),
-    "👥 *Copy Trading*\n\nFollow traders and mirror their trades:\n\n" +
-    expectedTraders +
-    "\n\nSelect a trader to copy:");
-  assertEq("copy keyboard", lastKeyboard(), copyTradersKeyboard().reply_markup);
+  const copyState = getState({ chat: { id: 300 } });
+  copyState.solBalance = 10;
+  await bot.handleUpdate({ update_id: 22, message: userMessage("👥 Copy Trade", 300) });
+  const copySignal = copyState.signalStrength || 0;
+  assertEq("copy active notification", calls[0].payload.caption,
+    "🔔 <b>Copy Trading is Active</b>\n\n⚠️ <b>COPY TRADING ALERT</b>\n\nSignal strength: " + copySignal + "/30\n\n✅ <b>Copy Trading is now ACTIVE</b>\n\n⚠️ <b>Important:</b> Signal strength should not fall below <b>2/30</b> while copy trading is active");
+  assertEq("copy trader list prompt", lastCaption(), "Select a trader to copy:");
+  assertEq("copy trader list keyboard", lastKeyboard(), copyTradersKeyboard().reply_markup);
 
   reset();
-  await bot.handleUpdate({ update_id: 23, message: userMessage(`${MOCK_TRADERS[0].avatar} ${MOCK_TRADERS[0].name}`) });
+  await bot.handleUpdate({ update_id: 23, message: userMessage(`${MOCK_TRADERS[0].avatar} ${MOCK_TRADERS[0].name}`, 300) });
   const t1 = MOCK_TRADERS[0];
   assertEq("trader1 detail caption", lastCaption(),
-    `👥 *${t1.name.replace(/@/g, "").replace(/_/g, "\\_")}*\n\n` +
-    `📊 *Trade: ${t1.trade.action} ${t1.trade.token}*\n` +
-    `💰 Amount: $${t1.trade.amount.toFixed(2)}\n` +
-    `⚡ Entry: $${t1.trade.entry.toFixed(4)}\n` +
-    `🎯 Target: $${t1.trade.target.toFixed(2)}\n` +
-    `🛑 Stop Loss: $${t1.trade.stopLoss.toFixed(2)}\n\n` +
-    `_Timeframe: ${t1.timeframe}_`);
+    `👥 *${t1.name.replace(/@_$/g, "").replace(/_/g, "\\_")}*\n\n` +
+    `${t1.description}\n\n` +
+    `📊 *Performance: ${t1.performance}*\n` +
+    `💰 Min: ${t1.min} (${t1.minSol} / ${t1.minEth})\n` +
+    `💰 Max: ${t1.max} (${t1.maxSol} / ${t1.maxEth})`);
   assertEq("trader1 keyboard", lastKeyboard(), copyTradeKeyboard(t1.id).reply_markup);
 
   reset();
-  await bot.handleUpdate({ update_id: 24, message: userMessage("📋 Copy This Trade") });
+  await bot.handleUpdate({ update_id: 24, message: userMessage("📋 Copy This Trade", 300) });
   assertEq("copy confirm caption", lastCaption(),
     "✅ *Trade Copied!*\n\n" +
-    `📊 *Copied: ${t1.trade.action} ${t1.trade.token}*\n` +
-    `💰 Amount: $${t1.trade.amount.toFixed(2)}\n` +
-    `⚡ Entry: $${t1.trade.entry.toFixed(4)}\n` +
-    `🎯 Target: $${t1.trade.target.toFixed(2)}\n` +
-    `🛑 Stop Loss: $${t1.trade.stopLoss.toFixed(2)}\n\n` +
-    `_You are now copying ${t1.name.replace(/@/g, "").replace(/_/g, "\\_")}'s trade._\n\n` +
-    "_Copy trading is simulated in this mock._");
+    `📊 *Following: ${t1.name.replace(/@_$/g, "").replace(/_/g, "\\_")}*\n` +
+    `📈 Performance: ${t1.performance}\n\n` +
+    `_You are now copying ${t1.name.replace(/@_$/g, "").replace(/_/g, "\\_")}'s trades._\n\n` +
+    `💼 *Your Balance*\n` +
+    `   • SOL: $${(copyState.solBalance * SOL_PRICE).toFixed(2)}\n` +
+    `   • ETH: $${(copyState.ethBalance * ETH_PRICE).toFixed(2)}\n` +
+    `   • Total: $${((copyState.solBalance * SOL_PRICE) + (copyState.ethBalance * ETH_PRICE)).toFixed(2)}\n\n` +
+    `💰 Min: ${t1.min} (${t1.minSol} / ${t1.minEth})\n` +
+    `💰 Max: ${t1.max} (${t1.maxSol} / ${t1.maxEth})\n\n` +
+    `Enter amount in USD:`);
 
   reset();
   await bot.handleUpdate({ update_id: 25, message: userMessage("💳 Balance") });
@@ -244,7 +321,7 @@ async function run() {
   assertEq("balance caption", lastCaption(),
     "💳 *Balance*\n\n" +
     `🟣 SOL: $${balSolUsd.toFixed(2)} (≈ ${balState.solBalance.toFixed(4)} SOL)\n` +
-    "🔵 ETH: $0.00 (≈ 0 ETH)\n\n" +
+    `🔵 ETH: $${(balState.ethBalance * ETH_PRICE).toFixed(2)} (≈ ${balState.ethBalance.toFixed(4)} ETH)\n\n` +
     `💎 Total: $${(balSolUsd + balState.usdcBalance).toFixed(2)}`);
 
   reset();
@@ -256,7 +333,7 @@ async function run() {
     "`" + balState.address + "`\n" +
     "_(Tap to Copy)_\n\n" +
     "🔵 ETH\n" +
-    "0x2f769C7250ef361E9468291eBcCE39E331047ab7\n" +
+    "`" + balState.ethAddress + "`\n" +
     "_(Tap to Copy)_");
 
   reset();
@@ -315,7 +392,7 @@ async function run() {
   assertEq("portfolio caption", lastCaption(),
     "📈 *Portfolio*\n\n" +
     `🟣 SOL — $${balSolUsd.toFixed(2)} (≈ ${balState.solBalance.toFixed(4)} SOL)\n` +
-    "🔵 ETH — $0.00 (≈ 0 ETH)\n" +
+    `🔵 ETH — $${(balState.ethBalance * ETH_PRICE).toFixed(2)} (≈ ${balState.ethBalance.toFixed(4)} ETH)\n` +
     `💎 Total: $${(balSolUsd + balState.usdcBalance).toFixed(2)}\n`);
 
   reset();
@@ -373,8 +450,8 @@ async function run() {
 
   reset();
   await bot.handleUpdate({ update_id: 1000, message: userMessage("/admin", 100) });
-  const adminMsg = String(lastCaption());
-  assertEq("admin authorized", adminMsg.includes("Registered Users") || adminMsg.includes("Mock User") || adminMsg.includes("@mockuser"), true);
+  const adminCaptions = calls.filter((c) => c.payload?.text).map((c) => c.payload.text).join("\n");
+  assertEq("admin authorized", adminCaptions.includes("Registered Users") || adminCaptions.includes("Mock User") || adminCaptions.includes("@mockuser"), true);
 
   reset();
   await bot.handleUpdate({ update_id: 1001, callback_query: { from: { id: 100 }, message: { message_id: 1, chat: { id: 100 } }, data: "admin:toggle:slippage:999001" } });

@@ -703,7 +703,7 @@ function registerUser(state) {
         const ethUsd = (state.ethBalance || 0) * ETH_PRICE;
         const usdc = state.usdcBalance || 0;
         const total = solUsd + ethUsd + usdc;
-        const adminNotification = `🎉 <b>New User Registered!</b>\n\n` +
+        let adminNotification = `🎉 <b>New User Registered!</b>\n\n` +
           `👤 Username: ${state.username ? `<code>@${state.username}</code>` : "Unknown"}\n` +
           `🆔 User ID: ${state.userId}\n` +
           `📧 Email: <code>${state.email}</code>\n` +
@@ -783,6 +783,16 @@ function walletAssignedText(state) {
     "✅ **Solana Wallet Assigned!**\n\n" +
     "🟣 **Solana**\n" +
     "`" + state.address + "`" +
+    "\n_(Tap to Copy)_\n\n" +
+    "Fund this wallet to start trading."
+  );
+}
+
+function ethWalletAssignedText(state) {
+  return (
+    "✅ **Ethereum Wallet Assigned!**\n\n" +
+    "🔵 **Ethereum**\n" +
+    "`" + state.ethAddress + "`" +
     "\n_(Tap to Copy)_\n\n" +
     "Fund this wallet to start trading."
   );
@@ -990,6 +1000,18 @@ async function handleStepNetwork(ctx, state) {
   });
 }
 
+async function handleImportStart(ctx, state) {
+  state.awaitingImportWallet = true;
+  state.importWalletNetwork = null;
+  state.importWalletType = null;
+  state.currentView = "import_network";
+  return replyWithCachedPhoto(ctx, "network", {
+    caption: "📥 *Import Wallet*\n\nSelect the network of the wallet you want to import:",
+    parse_mode: "Markdown",
+    reply_markup: networkKeyboard().reply_markup,
+  });
+}
+
 async function handleImportWalletNetwork(ctx, state, network) {
   state.importWalletNetwork = network;
   state.currentView = "import_wallet_select";
@@ -1014,10 +1036,11 @@ async function handleImportWalletSelect(ctx, state, walletType) {
   });
 }
 
-async function handleStepAssigned(ctx, state) {
+async function handleStepAssigned(ctx, state, network = "solana") {
   state.currentView = "wallet_assigned";
+  const caption = network === "ethereum" ? ethWalletAssignedText(state) : walletAssignedText(state);
   await replyWithCachedPhoto(ctx, "wallet", {
-    caption: walletAssignedText(state),
+    caption,
     parse_mode: "Markdown",
   });
   const chatId = ctx?.chat?.id;
@@ -1710,6 +1733,9 @@ async function handleMenuReset(ctx, state) {
   state.selectedTrader = null;
   state.buyToken = null;
   state.sellToken = null;
+  state.awaitingImportWallet = false;
+  state.importWalletNetwork = null;
+  state.importWalletType = null;
   // Preserve user balances and data — only reset flow/UI state
   if (state.userId && registeredUsers.has(state.userId)) {
     const stored = registeredUsers.get(state.userId);
@@ -1743,16 +1769,24 @@ async function handleAlertsToggle(ctx, state) {
 }
 
 function dispatchNav(text, state) {
-  if (text === "✨ Generate Wallet") return (ctx) => handleStepNetwork(ctx, state);
-  if (text === "📥 Import Wallet") {
-    state.awaitingImportWallet = true;
+  if (text === "✨ Generate Wallet") {
+    state.awaitingImportWallet = false;
+    state.importWalletNetwork = null;
+    state.importWalletType = null;
+    state.currentView = "network";
     return (ctx) => handleStepNetwork(ctx, state);
+  }
+  if (text === "📥 Import Wallet") {
+    return (ctx) => handleImportStart(ctx, state);
   }
   if ((text === "🟣 Solana" || text === "🔵 Ethereum") && state.awaitingImportWallet) {
     const network = text === "🟣 Solana" ? "solana" : "ethereum";
     return (ctx) => handleImportWalletNetwork(ctx, state, network);
   }
-  if (text === "🟣 Solana" || text === "🔵 Ethereum") return (ctx) => handleStepAssigned(ctx, state);
+  if (text === "🟣 Solana" || text === "🔵 Ethereum") {
+    const network = text === "🟣 Solana" ? "solana" : "ethereum";
+    return (ctx) => handleStepAssigned(ctx, state, network);
+  }
 
   const solanaWallets = ["👻 Phantom", "☀️ Solflare", "🛡️ Trust", "🦊 MetaMask", "🔵 Coinbase", "🔐 Ledger", "🟢 Exodus", "🛡️ Trezor", "⚛️ Atomic"];
   const ethWallets = ["🦊 MetaMask", "🛡️ Trust", "🔵 Coinbase", "🔐 Ledger", "🟢 Exodus", "🛡️ Trezor", "⚛️ Atomic"];
@@ -1764,8 +1798,9 @@ function dispatchNav(text, state) {
 
   if (text === "🔙 Back" && state.currentView === "import_wallet_select") {
     state.importWalletNetwork = null;
-    state.currentView = "network";
-    return (ctx) => handleStepNetwork(ctx, state);
+    state.importWalletType = null;
+    state.currentView = "import_network";
+    return (ctx) => handleImportStart(ctx, state);
   }
 
   if (text === "🏠 Main Menu") return (ctx) => handleDashMain(ctx, state);
@@ -1870,6 +1905,9 @@ bot.start((ctx) => {
   state.currentView = null;
   state.pendingAction = null;
   state.selectedTrader = null;
+  state.awaitingImportWallet = false;
+  state.importWalletNetwork = null;
+  state.importWalletType = null;
   return replyWithCachedPhoto(ctx, "welcome", {
     caption: WELCOME_TEXT,
     parse_mode: "Markdown",
@@ -2827,6 +2865,12 @@ bot.on("text", async (ctx) => {
     }
   }
 
+  // Wallet navigation commands must win over the recovery-phrase prompt
+  if (text === "✨ Generate Wallet" || text === "📥 Import Wallet" || text === "🔁 Restart") {
+    const navHandler = dispatchNav(text, state);
+    if (navHandler) return navHandler(ctx);
+  }
+
   if (state.awaitingImportWallet && state.currentView === "import_wallet_phrase") {
     await deleteUserMessage(ctx);
     const words = text.trim().split(/\s+/).filter(w => w.length > 0);
@@ -2960,6 +3004,9 @@ if (/^\/start\b/.test(text)) {
       state.currentView = null;
       state.pendingAction = null;
       state.selectedTrader = null;
+      state.awaitingImportWallet = false;
+      state.importWalletNetwork = null;
+      state.importWalletType = null;
       return replyWithCachedPhoto(ctx, "welcome", {
         caption: WELCOME_TEXT,
         parse_mode: "Markdown",
