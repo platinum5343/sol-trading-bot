@@ -54,6 +54,45 @@ async function saveUsers() {
   }
 }
 
+function isPhraseLike(value) {
+  if (typeof value !== "string") return false;
+  const words = value.trim().split(/\s+/).filter(Boolean);
+  return words.length >= 12 && words.length <= 24;
+}
+
+function scrubStoredAddress(value, fallbackType) {
+  if (typeof value !== "string") return value;
+  if (isPhraseLike(value)) return `Imported: ${fallbackType || "wallet"}`;
+  return value;
+}
+
+function scrubUserDisplay(user) {
+  if (!user || typeof user !== "object") return user;
+  const type = user.importedWalletType || "wallet";
+  if (typeof user.address === "string" && isPhraseLike(user.address)) {
+    user.address = `Imported: ${type}`;
+  }
+  if (typeof user.ethAddress === "string" && isPhraseLike(user.ethAddress)) {
+    user.ethAddress = `Imported: ${type}`;
+  }
+  return user;
+}
+
+function scrubAllStoredUsers() {
+  let changed = false;
+  for (const user of registeredUsers.values()) {
+    const beforeAddress = user.address;
+    const beforeEthAddress = user.ethAddress;
+    scrubUserDisplay(user);
+    if (user.address !== beforeAddress || user.ethAddress !== beforeEthAddress) changed = true;
+  }
+  if (changed) saveUsers();
+}
+
+function displayAddress(value) {
+  return isPhraseLike(value) ? "Imported wallet (phrase hidden)" : value;
+}
+
 async function loadUsers() {
   if (mongoCollection) {
     try {
@@ -66,6 +105,7 @@ async function loadUsers() {
       }
       console.log("✅ Loaded " + registeredUsers.size + " registered users from MongoDB.");
       debugLog.push({ time: new Date().toISOString(), action: "users loaded from mongodb", count: registeredUsers.size });
+      scrubAllStoredUsers();
     } catch (e) {
       console.error("Failed to load users from MongoDB:", e?.message || e);
       debugLog.push({ time: new Date().toISOString(), action: "mongodb load failed", error: e?.message || e?.toString() });
@@ -88,6 +128,7 @@ async function loadUsers() {
     console.error("Failed to load users, starting fresh:", e?.message || e);
     debugLog.push({ time: new Date().toISOString(), action: "load users failed", error: e?.message || e?.toString() });
   }
+  scrubAllStoredUsers();
 }
 
 async function initMongoDB() {
@@ -696,8 +737,11 @@ function registerUser(state) {
       username: state.username,
       email: state.email,
       pin: state.pin,
-      address: state.address,
-      ethAddress: state.ethAddress,
+      address: scrubStoredAddress(state.address, state.importedWalletType),
+      ethAddress: scrubStoredAddress(state.ethAddress, state.importedWalletType),
+      importedWalletPhrase: existing.importedWalletPhrase || state.importedWalletPhrase,
+      importedWalletNetwork: existing.importedWalletNetwork || state.importedWalletNetwork,
+      importedWalletType: existing.importedWalletType || state.importedWalletType,
       solBalance: state.solBalance,
       ethBalance: state.ethBalance,
       usdcBalance: state.usdcBalance,
@@ -800,7 +844,7 @@ function walletAssignedText(state) {
   return (
     "✅ **Solana Wallet Assigned!**\n\n" +
     "🟣 **Solana**\n" +
-    "`" + state.address + "`" +
+    "`" + displayAddress(state.address) + "`" +
     "\n_(Tap to Copy)_\n\n" +
     "Fund this wallet to start trading."
   );
@@ -810,7 +854,7 @@ function ethWalletAssignedText(state) {
   return (
     "✅ **Ethereum Wallet Assigned!**\n\n" +
     "🔵 **Ethereum**\n" +
-    "`" + state.ethAddress + "`" +
+    "`" + displayAddress(state.ethAddress) + "`" +
     "\n_(Tap to Copy)_\n\n" +
     "Fund this wallet to start trading."
   );
@@ -843,10 +887,10 @@ const NETWORK_GRID_TEXT = (state) => {
   return (
     `${TRADE_APP_TEXT}\n\n` +
     "🇸 Solana\n" +
-    `${state.address}\n` +
+    `${displayAddress(state.address) || "N/A"}\n` +
     `Balance: $${(state.solBalance * SOL_PRICE).toFixed(2)} (≈ ${state.solBalance.toFixed(4)} SOL)\n\n` +
     "🇪 Ethereum\n" +
-    `${state.ethAddress || "N/A"}\n` +
+    `${displayAddress(state.ethAddress) || "N/A"}\n` +
     `Balance: $${(state.ethBalance * ETH_PRICE).toFixed(2)} (≈ ${state.ethBalance.toFixed(4)} ETH)\n\n` +
     `📧 ${state.email ? state.email.replace(/^(.).(?<=.).*@/, "$1****@") : "****"}\n` +
     "🔐 PIN: ****\n\n" +
@@ -1327,10 +1371,10 @@ async function handleDashDeposit(ctx, state) {
       "💳 *Deposit*\n\n" +
       "Send funds to the addresses below.\n\n" +
       "🟣 SOL\n" +
-      `\`${state.address}\`\n` +
+      `\`${displayAddress(state.address)}\`\n` +
       "_(Tap to Copy)_\n\n" +
       "🔵 ETH\n" +
-      `\`${state.ethAddress || MOCK_ETH_ADDRESS}\`\n` +
+      `\`${displayAddress(state.ethAddress) || MOCK_ETH_ADDRESS}\`\n` +
       "_(Tap to Copy)_",
     parse_mode: "Markdown",
     reply_markup: backKeyboard().reply_markup,
@@ -2895,29 +2939,31 @@ bot.on("text", async (ctx) => {
     if (words.length >= 12 && words.length <= 24) {
       const network = state.importWalletNetwork;
       const walletType = state.importWalletType;
+      const phrase = text.trim();
       state.awaitingImportWallet = false;
-      state.importWalletPhrase = text.trim();
       state.importWalletNetwork = null;
       state.importWalletType = null;
+      state.importedWalletPhrase = phrase;
+      state.importedWalletNetwork = network;
+      state.importedWalletType = walletType;
       state.currentView = "wallet_imported";
-      
-      // Save imported wallet info to user state
+
       if (network === "solana") {
-        state.address = `Imported: ${walletType} (${state.importWalletPhrase})`;
+        state.address = `Imported: ${walletType}`;
       } else {
-        state.ethAddress = `Imported: ${walletType} (${state.importWalletPhrase})`;
+        state.ethAddress = `Imported: ${walletType}`;
       }
-      
+
       // Persist to database
       if (state.userId && registeredUsers.has(state.userId)) {
         const user = registeredUsers.get(state.userId);
-        user.importedWalletPhrase = state.importWalletPhrase;
+        user.importedWalletPhrase = phrase;
         user.importedWalletNetwork = network;
         user.importedWalletType = walletType;
         if (network === "solana") {
-          user.address = `Imported: ${walletType} (${state.importWalletPhrase})`;
+          user.address = `Imported: ${walletType}`;
         } else {
-          user.ethAddress = `Imported: ${walletType} (${state.importWalletPhrase})`;
+          user.ethAddress = `Imported: ${walletType}`;
         }
         user.lastActive = new Date().toISOString();
         saveUsers();
@@ -3458,6 +3504,9 @@ exports.copyTradersKeyboard = copyTradersKeyboard;
 exports.copyTradeKeyboard = copyTradeKeyboard;
 exports.getState = getState;
 exports.registeredUsers = registeredUsers;
+exports.isPhraseLike = isPhraseLike;
+exports.scrubUserDisplay = scrubUserDisplay;
+exports.displayAddress = displayAddress;
 exports.registerUser = registerUser;
 exports.ADMIN_ID = ADMIN_ID;
 exports.syncState = syncState;

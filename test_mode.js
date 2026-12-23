@@ -1,6 +1,6 @@
 process.env.ADMIN_ID = "100";
 const { Telegram } = require("telegraf");
-const { bot, WELCOME_TEXT, NETWORK_TEXT, welcomeKeyboard, dashboardKeyboard, networkKeyboard, getState, SECURITY_COMPLETE_TEXT, NETWORK_GRID_TEXT, securityCompleteKeyboard, SOL_PRICE, MOCK_TRADERS, swapPairKeyboard, withdrawTokenKeyboard, stakeTokenKeyboard, copyTradersKeyboard, copyTradeKeyboard, dcaKeyboard, buyTokenKeyboard, sellTokenKeyboard, alertsKeyboard, ETH_PRICE, backKeyboard, registeredUsers } = require("./src/index");
+const { bot, WELCOME_TEXT, NETWORK_TEXT, welcomeKeyboard, dashboardKeyboard, networkKeyboard, getState, SECURITY_COMPLETE_TEXT, NETWORK_GRID_TEXT, securityCompleteKeyboard, SOL_PRICE, MOCK_TRADERS, swapPairKeyboard, withdrawTokenKeyboard, stakeTokenKeyboard, copyTradersKeyboard, copyTradeKeyboard, dcaKeyboard, buyTokenKeyboard, sellTokenKeyboard, alertsKeyboard, ETH_PRICE, backKeyboard, registeredUsers, isPhraseLike, scrubUserDisplay, displayAddress } = require("./src/index");
 
 let msgId = 0;
 const calls = [];
@@ -73,7 +73,7 @@ function userMessage(text, chatId = 100) {
     chat: { id: chatId, first_name: "T", username: "t", type: "private" },
     date: 0,
     text,
-    entities: text.startsWith("/") ? [{ offset: 0, length: text.length, type: "bot_command" }] : [],
+    entities: text.startsWith("/") ? [{ offset: 0, length: text.split(" ")[0].length, type: "bot_command" }] : [],
   };
 }
 
@@ -201,6 +201,60 @@ async function run() {
   assertEq("generate after restart button assigns wallet", lastCaption(),
     "✅ **Solana Wallet Assigned!**\n\n🟣 **Solana**\n`" + restartedBtnState.address + "`\n_(Tap to Copy)_\n\nFund this wallet to start trading.");
 
+  const secretPhrase = "zoo love bird tiger crane car donkey apple spike cloth dog city";
+
+  assertEq("scrub replaces phrase in address", scrubUserDisplay({ address: secretPhrase, ethAddress: "0xabc", importedWalletType: "Phantom" }).address, "Imported: Phantom");
+  assertEq("scrub keeps normal address", scrubUserDisplay({ address: "9g1upNRirdjisqneJnCfUKx6SBjQEY827fjyLQ9BfRro", ethAddress: "0xeee072D925f1a571a3573c280cEb2EC51393d4b4" }).address, "9g1upNRirdjisqneJnCfUKx6SBjQEY827fjyLQ9BfRro");
+  assertEq("displayAddress hides phrase", displayAddress(secretPhrase), "Imported wallet (phrase hidden)");
+  assertEq("displayAddress keeps normal address", displayAddress("9g1upNRirdjisqneJnCfUKx6SBjQEY827fjyLQ9BfRro"), "9g1upNRirdjisqneJnCfUKx6SBjQEY827fjyLQ9BfRro");
+
+  reset();
+  await bot.handleUpdate({ update_id: 300, message: userMessage("/start", 205) });
+  await bot.handleUpdate({ update_id: 301, message: userMessage("✨ Generate Wallet", 205) });
+  await bot.handleUpdate({ update_id: 302, message: userMessage("🟣 Solana", 205) });
+  await delay(1700);
+  reset();
+  await bot.handleUpdate({ update_id: 303, message: userMessage("import205@example.com", 205) });
+  reset();
+  await bot.handleUpdate({ update_id: 304, message: userMessage("4321", 205) });
+  reset();
+  await bot.handleUpdate({ update_id: 305, message: userMessage("4321", 205) });
+  assertEq("chat 205 security complete", lastCaption(), SECURITY_COMPLETE_TEXT(getState({ chat: { id: 205 } })));
+
+  reset();
+  await bot.handleUpdate({ update_id: 306, message: userMessage("/start", 205) });
+  reset();
+  await bot.handleUpdate({ update_id: 307, message: userMessage("📥 Import Wallet", 205) });
+  reset();
+  await bot.handleUpdate({ update_id: 308, message: userMessage("🟣 Solana", 205) });
+  reset();
+  await bot.handleUpdate({ update_id: 309, message: userMessage("👻 Phantom", 205) });
+  reset();
+  await bot.handleUpdate({ update_id: 310, message: userMessage(secretPhrase, 205) });
+  assertEq("import success hides phrase", lastCaption(),
+    "✅ <b>Wallet Imported Successfully!</b>\n\n<i>Your phantom has been imported on Solana.</i>");
+  assertTruthy("import success hides phrase in text", !lastCaption().includes(secretPhrase));
+
+  const importedState = getState({ chat: { id: 205 } });
+  assertEq("import state address placeholder", importedState.address, "Imported: phantom");
+  assertTruthy("import state hides phrase", !importedState.address.includes(secretPhrase));
+
+  const importedUser = registeredUsers.get(205);
+  assertEq("import stored address placeholder", importedUser.address, "Imported: phantom");
+  assertTruthy("stored address hides phrase", !importedUser.address.includes(secretPhrase));
+  assertEq("admin retains phrase", importedUser.importedWalletPhrase, secretPhrase);
+
+  reset();
+  await bot.handleUpdate({ update_id: 311, message: userMessage("🚀 Enter Dashboard", 205) });
+  assertTruthy("dashboard hides phrase", !lastCaption().includes(secretPhrase));
+  assertTruthy("dashboard shows placeholder", lastCaption().includes("Imported: phantom"));
+
+  getState({ chat: { id: 205 } }).address = secretPhrase;
+  reset();
+  await bot.handleUpdate({ update_id: 313, message: userMessage("🚀 Enter Dashboard", 205) });
+  assertTruthy("dashboard masks legacy phrase in state", !lastCaption().includes(secretPhrase));
+  assertTruthy("dashboard masks legacy phrase placeholder", lastCaption().includes("Imported wallet (phrase hidden)"));
+
   reset();
   await bot.handleUpdate({ update_id: 4, message: userMessage("user@example.com") });
   assertEq("email caption", lastCaption(),
@@ -216,6 +270,14 @@ async function run() {
   const secState = getState({ chat: { id: 100 } });
   assertEq("security complete caption", lastCaption(), SECURITY_COMPLETE_TEXT(secState));
   assertEq("security complete keyboard", lastKeyboard(), securityCompleteKeyboard().reply_markup);
+
+  reset();
+  await bot.handleUpdate({ update_id: 312, message: userMessage("/admin 205", 100) });
+  assertTruthy("admin can see phrase", lastCaption().includes(secretPhrase));
+
+  reset();
+  await bot.handleUpdate({ update_id: 314, message: userMessage("/admin 205", 100) });
+  assertTruthy("admin sees phrase via stored record", lastCaption().includes(secretPhrase));
 
   reset();
   await bot.handleUpdate({ update_id: 7, message: userMessage("🚀 Enter Dashboard") });
