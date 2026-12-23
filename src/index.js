@@ -399,8 +399,8 @@ const MOCK_TRADERS = [
   },
   {
     id: "trader13",
-    name: "Vulturecopy",
-    username: "vulturecopy",
+    name: "Vulture Alert",
+    username: "vulturealert",
     avatar: "🦅",
     description: "Memecoin challenge expert | Solana challenge",
     performance: "89%",
