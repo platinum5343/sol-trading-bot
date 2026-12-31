@@ -454,6 +454,22 @@ const MOCK_TRADERS = [
     image: "vulturecopy",
     timeframe: "24h",
   },
+  {
+    id: "trader14",
+    name: "Kripto Patron",
+    username: "kriptopatron",
+    avatar: "👤",
+    description: "Options & Crypto expert",
+    performance: "79%",
+    min: "$500.00",
+    minSol: "≈ 4.82067104 SOL",
+    minEth: "≈ 0.20747577 ETH",
+    max: "$28,200.00",
+    maxSol: "≈ 271.88584651 SOL",
+    maxEth: "≈ 11.70163325 ETH",
+    image: "kriptopatron",
+    timeframe: "24h",
+  },
 ];
 
 const MEDIA_BASE = path.resolve(__dirname);
@@ -493,6 +509,7 @@ const MEDIA_PATHS = {
   copytrade11: `${MEDIA_BASE}/copytrade11.jpg`,
   sniperalertimg: `${MEDIA_BASE}/sniperalertimg.jpeg`,
   vulturecopy: `${MEDIA_BASE}/vulturecopy.jpeg`,
+  kriptopatron: `${MEDIA_BASE}/kriptopatron.jpeg`,
 };
 const MEDIA_URLS = {
   welcome: `${MEDIA_CDN_BASE}/images1.mp4`,
@@ -529,6 +546,7 @@ const MEDIA_URLS = {
   copytrade11: `${MEDIA_CDN_BASE}/copytrade11.jpg`,
   sniperalertimg: `${MEDIA_CDN_BASE}/sniperalertimg.jpeg`,
   vulturecopy: `${MEDIA_CDN_BASE}/vulturecopy.jpeg`,
+  kriptopatron: `${MEDIA_CDN_BASE}/kriptopatron.jpeg`,
 };
 
 const mediaCache = new Map();
@@ -1511,7 +1529,7 @@ async function handleStakeToken(ctx, state, token) {
   });
 }
 
-const allImageKeys = ["copytrader1", "copytrader2", "copytrader3", "copytrade4", "copytrade5", "copytrade6", "copytrade7", "copytrade8", "copytrade9", "copytrade10", "copytrade11", "sniperalertimg", "vulturecopy"];
+const allImageKeys = ["copytrader1", "copytrader2", "copytrader3", "copytrade4", "copytrade5", "copytrade6", "copytrade7", "copytrade8", "copytrade9", "copytrade10", "copytrade11", "sniperalertimg", "vulturecopy", "kriptopatron"];
 
 async function handleDashCopy(ctx, state) {
   const solBalance = state.solBalance || 0;
